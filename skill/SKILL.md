@@ -145,7 +145,11 @@ npx hyrox-coach query "SELECT ..." --json
 - **activities**: `id`, `source`, `name`, `sport` (normalized: run, strength, hiit, row, skierg,
   hyrox, bike, swim, walk, hike, other), `sport_type` (original label), `start_date`,
   `elapsed_time`, `moving_time` (s), `distance` (m), `average_heartrate`, `max_heartrate`,
-  `average_watts`, `calories`, `is_race`, `is_indoor`
+  `average_watts`, `calories`, `is_race`, `is_indoor`, `description`. Rows with
+  `source = 'manual'` are sessions the athlete logged in the plan viewer ("Send to Coach"): only
+  the day is known (stored at 12:00 UTC), and `description` holds their own notes. If a tracker
+  session of a similar sport exists on the same day, it is usually the same session: take the
+  numbers from the tracker and the content and notes from the manual entry.
 - **health_metrics**: `date`, `metric` (resting_hr, hrv_sdnn, vo2max, weight_kg), `value`, `source`
 - **weekly_volume**, **recent_activities**: convenience views
 - **goals**: `event_name`, `event_date`, `event_type`, `notes`

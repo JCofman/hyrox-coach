@@ -31,8 +31,10 @@ you did or could not.
 | Wall Balls (ball / target) | 4 kg / 2.7 m | 6 kg / 2.7 m | 6 kg / 3.0 m | 9 kg / 3.0 m |
 
 - **Doubles** (women, men, mixed): both run every kilometer together; station work is split
-  freely. Weights follow the Open division of the respective gender (mixed doubles use men's
-  Open weights for sleds/carry/lunges in most seasons - verify).
+  freely (wall balls: 100 reps shared). **Doubles** use the Open weights of the respective
+  gender; **Pro Doubles** use the Pro weights (Pro Doubles Men: 202 kg push, 153 kg pull,
+  2 × 32 kg carry, 30 kg lunges, 9 kg wall balls). Mixed doubles use men's Open weights for
+  sleds/carry/lunges in most seasons. Verify against the current rulebook.
 - **Relay**: four athletes, each does 2 × (1 km + station). Open weights.
 - Burpee broad jumps, SkiErg and row are identical in all divisions.
 

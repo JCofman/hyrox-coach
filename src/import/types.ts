@@ -5,7 +5,9 @@ export type Source =
   | "google_fit"
   | "fitbit"
   | "health_connect"
-  | "file";
+  | "file"
+  /** Logged by the athlete in the plan viewer */
+  | "manual";
 
 export type NormalizedSport =
   | "run"
@@ -60,6 +62,11 @@ export interface ParseResult {
   activities: NormalizedActivity[];
   metrics: HealthMetric[];
   warnings: string[];
+  /**
+   * Stored activities to delete before storing these: every activity of `source` whose external
+   * id starts with `idPrefix`. Used by files that hold a complete list, like the viewer log.
+   */
+  replace?: { source: Source; idPrefix: string }[];
 }
 
 export function emptyResult(): ParseResult {
@@ -71,6 +78,7 @@ export function mergeResults(into: ParseResult, from: ParseResult): void {
   for (const a of from.activities) into.activities.push(a);
   for (const m of from.metrics) into.metrics.push(m);
   for (const w of from.warnings) into.warnings.push(w);
+  if (from.replace) into.replace = [...(into.replace ?? []), ...from.replace];
 }
 
 export function num(value: unknown): number | undefined {

@@ -9,6 +9,9 @@
     recalculateErgPaceZones,
   } from "../stores/settings.js";
   import { version } from "../../../package.json";
+  import { planData, loadCompleted } from "../stores/plan.js";
+  import { loadChanges } from "../stores/changes.js";
+  import { buildCoachLog, coachLogFileName } from "../lib/coach-log.js";
 
   interface Props {
     settings: Settings;
@@ -75,11 +78,28 @@
       }
     }
 
+    downloadJson(data, `training-plan-backup-${new Date().toISOString().split("T")[0]}.json`);
+  }
+
+  let coachStatus = $state<string | null>(null);
+
+  function sendToCoach() {
+    const log = buildCoachLog(planData.meta.id, loadChanges().added, loadCompleted());
+    downloadJson(log, coachLogFileName(planData.meta.id));
+    const n = log.workouts.length;
+    coachStatus =
+      n === 0
+        ? "No added sessions up to today yet. The file is empty."
+        : `${n} session${n === 1 ? "" : "s"} saved. Run "npx hyrox-coach sync" or ask the coach.`;
+    setTimeout(() => (coachStatus = null), 8000);
+  }
+
+  function downloadJson(data: unknown, fileName: string) {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `training-plan-backup-${new Date().toISOString().split("T")[0]}.json`;
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -521,6 +541,29 @@
               View Guide
             </button>
           </div>
+        </div>
+
+        <div class="settings-section">
+          <h4 class="settings-section-title">Training Log</h4>
+          <div class="data-action">
+            <div class="data-action-info">
+              <span class="data-action-title">Send to Coach</span>
+              <span class="data-action-desc"
+                >Download the sessions you added up to today, with your notes. Leave the file in
+                Downloads: <code>hyrox-coach sync</code> picks up the newest one.</span
+              >
+            </div>
+            <button class="data-btn export" onclick={sendToCoach}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 2L11 13" />
+                <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+              Send
+            </button>
+          </div>
+          {#if coachStatus}
+            <div class="import-status">{coachStatus}</div>
+          {/if}
         </div>
 
         <div class="settings-section">

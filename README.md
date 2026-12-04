@@ -112,6 +112,10 @@ start of each session:
 
 Both can be on at once. A session that arrives through both is stored once.
 
+Sessions you add in the plan viewer yourself (with your notes) live in that browser only. To
+let the coach see them, open Settings → Data → **Send to Coach**. It downloads a small log
+file to `~/Downloads`, and the next `sync` reads the newest one.
+
 ### Strava
 
 Create an API application at [strava.com/settings/api](https://www.strava.com/settings/api)

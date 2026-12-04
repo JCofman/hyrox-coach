@@ -127,3 +127,9 @@ export function logSync(source: string, count: number, status = "success"): void
      VALUES (${sqlText(source)}, datetime('now'), datetime('now'), ${count}, ${sqlText(status)});`
   );
 }
+
+/** Delete stored activities of one source whose external id starts with `idPrefix` */
+export function deleteActivitiesByPrefix(source: string, idPrefix: string): void {
+  const like = `${source}:${idPrefix}`.replace(/[\\%_]/g, (c) => `\\${c}`).replace(/'/g, "''");
+  execute(`DELETE FROM activities WHERE id LIKE '${like}%' ESCAPE '\\';`);
+}

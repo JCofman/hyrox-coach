@@ -14,8 +14,9 @@ import {
 import { log } from "./lib/logging.js";
 import { migrate } from "./db/migrate.js";
 import { execute as runSql, initDatabase, query, queryJson } from "./db/client.js";
-import { logSync, storeActivities, storeMetrics } from "./db/store.js";
+import { deleteActivitiesByPrefix, logSync, storeActivities, storeMetrics } from "./db/store.js";
 import { importPath } from "./import/index.js";
+import { newestViewerLogs, VIEWER_LOG_FILE } from "./import/viewer-log.js";
 import type { ParseResult } from "./import/types.js";
 import { normalizeSport } from "./import/sport.js";
 import type { NormalizedActivity } from "./import/types.js";
@@ -24,6 +25,7 @@ import { getAllActivities, getAthlete } from "./strava/api.js";
 import type { StravaActivity, StravaTokenResponse } from "./strava/types.js";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { spawnSync } from "child_process";
+import { homedir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { ProxyAgent, setGlobalDispatcher } from "undici";
@@ -436,15 +438,38 @@ async function syncInbox(): Promise<boolean> {
 
     log.start(`Checking ${dir}`);
     const parsed = await importPath(dir, { onProgress: (message) => log.info(message) });
-    if (parsed.activities.length === 0 && parsed.metrics.length === 0) {
+    if (isEmpty(parsed)) {
       for (const warning of parsed.warnings.slice(0, 10)) log.warn(warning);
       log.info("Nothing to import there yet.");
       continue;
     }
     storeParsed(parsed);
   }
+
+  // "Send to Coach" in the plan viewer downloads a log file, usually into ~/Downloads
+  const downloads = join(homedir(), "Downloads");
+  if (!process.env.HYROX_COACH_INBOX && existsSync(downloads)) {
+    let logs: string[] = [];
+    try {
+      logs = readdirSync(downloads)
+        .filter((f) => VIEWER_LOG_FILE.test(f.replace(/ \(\d+\)(?=\.json$)/, "")))
+        .map((f) => join(downloads, f));
+    } catch {
+      // Downloads may not be readable (privacy settings); the inbox folders still work
+    }
+    if (logs.length) found = true;
+    for (const file of newestViewerLogs(logs)) {
+      log.start(`Reading training log from the plan viewer: ${file}`);
+      const parsed = await importPath(file);
+      for (const warning of parsed.warnings.slice(0, 10)) log.warn(warning);
+      storeParsed(parsed);
+    }
+  }
   return found;
 }
+
+const isEmpty = (parsed: ParseResult) =>
+  parsed.activities.length === 0 && parsed.metrics.length === 0 && !parsed.replace?.length;
 
 async function runSync(args: SyncArgs): Promise<void> {
   log.box("Hyrox Coach - Sync");
@@ -572,6 +597,8 @@ async function syncStrava(args: SyncArgs): Promise<void> {
 
 /** Store a parse result and report what happened. Returns the number of activities written. */
 function storeParsed(parsed: ParseResult): number {
+  for (const { source, idPrefix } of parsed.replace ?? [])
+    deleteActivitiesByPrefix(source, idPrefix);
   const stored = storeActivities(parsed.activities);
   const metricCount = storeMetrics(parsed.metrics);
   const bySource = new Map<string, number>();
@@ -608,7 +635,7 @@ async function runImport(args: ImportArgs): Promise<void> {
     for (const warning of parsed.warnings.slice(0, 10)) log.warn(warning);
     if (parsed.warnings.length > 10) log.warn(`...and ${parsed.warnings.length - 10} more`);
 
-    if (parsed.activities.length === 0 && parsed.metrics.length === 0) {
+    if (isEmpty(parsed)) {
       log.warn("No activities recognized. Run 'npx hyrox-coach help' for supported exports.");
       continue;
     }

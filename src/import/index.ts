@@ -31,6 +31,7 @@ import {
   parseHealthConnectDb,
 } from "./google.js";
 import { isShortcutExport, parseShortcutExport } from "./shortcut.js";
+import { isViewerLog, newestViewerLogs, parseViewerLog } from "./viewer-log.js";
 import { emptyResult, mergeResults, type ParseResult, type Source } from "./types.js";
 
 export interface ImportOptions {
@@ -66,7 +67,7 @@ async function importFile(path: string, options: ImportOptions): Promise<ParseRe
 
   try {
     if (ext === ".xml") {
-      if (/export_cda/i.test(name)) return result;
+      if (/_cda\.xml$/i.test(name)) return result;
       if (!readHead(path).includes("HealthData")) return result;
       options.onProgress?.(`Reading Apple Health export ${name} (large exports take a minute)...`);
       return await parseAppleHealthExport(createReadStream(path, { encoding: "utf-8" }));
@@ -94,6 +95,9 @@ async function importFile(path: string, options: ImportOptions): Promise<ParseRe
       return parseShortcutExport(readFileSync(path, "utf-8"));
     }
     if (ext === ".json") {
+      if (isViewerLog(readHead(path, 400))) {
+        return parseViewerLog(readFileSync(path, "utf-8"));
+      }
       if (/hyrox-coach/i.test(name) || /"hyrox-coach"/i.test(readHead(path, 400))) {
         return parseShortcutExport(readFileSync(path, "utf-8"));
       }
@@ -143,7 +147,11 @@ async function importDirectory(dir: string, options: ImportOptions): Promise<Par
     ".db",
     ".zip",
   ]);
-  const files = walk(dir).filter((f) => interesting.has(extname(f).toLowerCase()));
+  const candidates = walk(dir).filter((f) => interesting.has(extname(f).toLowerCase()));
+  // Each viewer log replaces the previous one of its plan, so an older copy must not be read last
+  const viewerLogs = candidates.filter((f) => f.endsWith(".json") && isViewerLog(readHead(f, 400)));
+  const newest = new Set(newestViewerLogs(viewerLogs));
+  const files = candidates.filter((f) => !viewerLogs.includes(f) || newest.has(f));
   let done = 0;
   for (const file of files) {
     mergeResults(result, await importFile(file, options));
@@ -178,7 +186,7 @@ async function importZip(zipPath: string, options: ImportOptions): Promise<Parse
   // Apple Health: stream export.xml straight out of the archive. It can be gigabytes and the
   // archive also holds thousands of route and ECG files nobody needs.
   const appleXml = entries.find(
-    (e) => /^apple_health_export\/[^/]+\.xml$/i.test(e) && !/export_cda/i.test(e)
+    (e) => /^apple_health_export\/[^/]+\.xml$/i.test(e) && !/_cda\.xml$/i.test(e)
   );
   if (appleXml) {
     options.onProgress?.("Reading Apple Health export (large exports take a minute)...");
