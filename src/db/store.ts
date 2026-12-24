@@ -1,5 +1,5 @@
 import { execute, queryJson } from "./client.js";
-import type { HealthMetric, NormalizedActivity } from "../import/types.js";
+import type { HealthMetric, NormalizedActivity, PlanProgress } from "../import/types.js";
 
 export interface StoreResult {
   inserted: number;
@@ -30,6 +30,9 @@ interface Known {
  * The same session often arrives from several sources: a Garmin run is also in Strava and in
  * Apple Health. Two activities are treated as one when they start within 3 minutes of each other
  * and their durations differ by less than 15% (or 2 minutes).
+ *
+ * Only meaningful for sessions with a real start time. Manual entries carry just a day, stored
+ * as noon, so storeActivities keeps them out of this comparison on both sides.
  */
 export function isSameSession(a: Known, b: Known): boolean {
   if (Math.abs(a.start - b.start) > 180) return false;
@@ -62,26 +65,33 @@ function runBatched(statements: string[], size = 200): void {
 }
 
 export function storeActivities(activities: NormalizedActivity[]): StoreResult {
-  const existing = queryJson<{ id: string; start_date: string; elapsed_time: number | null }>(
-    "SELECT id, start_date, elapsed_time FROM activities"
-  );
+  const existing = queryJson<{
+    id: string;
+    source: string;
+    start_date: string;
+    elapsed_time: number | null;
+  }>("SELECT id, source, start_date, elapsed_time FROM activities");
 
   // Bucket known sessions by 10-minute window so the duplicate check stays fast
   const buckets = new Map<number, Known[]>();
   const ids = new Set<string>();
-  const remember = (k: Known) => {
+  const remember = (k: Known, source: string) => {
     ids.add(k.id);
+    if (source === "manual") return;
     const key = Math.floor(k.start / 600);
     const list = buckets.get(key);
     if (list) list.push(k);
     else buckets.set(key, [k]);
   };
   for (const row of existing) {
-    remember({
-      id: row.id,
-      start: Date.parse(row.start_date) / 1000,
-      duration: row.elapsed_time ?? 0,
-    });
+    remember(
+      {
+        id: row.id,
+        start: Date.parse(row.start_date) / 1000,
+        duration: row.elapsed_time ?? 0,
+      },
+      row.source
+    );
   }
 
   const result: StoreResult = { inserted: 0, updated: 0, duplicates: 0 };
@@ -98,12 +108,12 @@ export function storeActivities(activities: NormalizedActivity[]): StoreResult {
     } else {
       const key = Math.floor(start / 600);
       const nearby = [key - 1, key, key + 1].flatMap((k) => buckets.get(k) ?? []);
-      if (nearby.some((other) => isSameSession(me, other))) {
+      if (a.source !== "manual" && nearby.some((other) => isSameSession(me, other))) {
         result.duplicates++;
         continue;
       }
       result.inserted++;
-      remember(me);
+      remember(me, a.source);
     }
     statements.push(activityInsertSql(a, id));
   }
@@ -132,4 +142,23 @@ export function logSync(source: string, count: number, status = "success"): void
 export function deleteActivitiesByPrefix(source: string, idPrefix: string): void {
   const like = `${source}:${idPrefix}`.replace(/[\\%_]/g, (c) => `\\${c}`).replace(/'/g, "''");
   execute(`DELETE FROM activities WHERE id LIKE '${like}%' ESCAPE '\\';`);
+}
+
+/** Store the state of a plan, replacing everything known about that plan before */
+export function storePlanProgress({ planId, exportedAt, sessions }: PlanProgress): void {
+  const inserts = sessions.map(
+    (s) => `INSERT OR REPLACE INTO plan_sessions (
+      plan_id, workout_id, date, planned_date, sport, type, name, duration_minutes,
+      distance_meters, completed, added, deleted, edits, exported_at
+    ) VALUES (
+      ${sqlText(planId)}, ${sqlText(s.id)}, ${sqlText(s.date)}, ${sqlText(s.plannedDate)},
+      ${sqlText(s.sport)}, ${sqlText(s.type)}, ${sqlText(s.name)}, ${sqlNum(s.durationMinutes)},
+      ${sqlNum(s.distanceMeters)}, ${sqlBool(s.completed)}, ${sqlBool(s.added)},
+      ${sqlBool(s.deleted)}, ${sqlText(s.edits ? JSON.stringify(s.edits) : undefined)},
+      ${sqlText(exportedAt)}
+    );`
+  );
+  execute(
+    `BEGIN;\nDELETE FROM plan_sessions WHERE plan_id = ${sqlText(planId)};\n${inserts.join("\n")}\nCOMMIT;`
+  );
 }

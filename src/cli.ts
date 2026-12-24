@@ -14,7 +14,13 @@ import {
 import { log } from "./lib/logging.js";
 import { migrate } from "./db/migrate.js";
 import { execute as runSql, initDatabase, query, queryJson } from "./db/client.js";
-import { deleteActivitiesByPrefix, logSync, storeActivities, storeMetrics } from "./db/store.js";
+import {
+  deleteActivitiesByPrefix,
+  logSync,
+  storeActivities,
+  storeMetrics,
+  storePlanProgress,
+} from "./db/store.js";
 import { importPath } from "./import/index.js";
 import { newestViewerLogs, VIEWER_LOG_FILE } from "./import/viewer-log.js";
 import type { ParseResult } from "./import/types.js";
@@ -601,6 +607,7 @@ function storeParsed(parsed: ParseResult): number {
     deleteActivitiesByPrefix(source, idPrefix);
   const stored = storeActivities(parsed.activities);
   const metricCount = storeMetrics(parsed.metrics);
+  for (const plan of parsed.plans ?? []) storePlanProgress(plan);
   const bySource = new Map<string, number>();
   for (const a of parsed.activities) bySource.set(a.source, (bySource.get(a.source) ?? 0) + 1);
   for (const [source, count] of bySource) logSync(source, count);
@@ -611,6 +618,11 @@ function storeParsed(parsed: ParseResult): number {
   );
   if (metricCount)
     log.success(`${metricCount} daily health metrics stored (resting HR, HRV, VO2max, weight)`);
+  for (const { planId, sessions } of parsed.plans ?? []) {
+    const active = sessions.filter((s) => !s.deleted);
+    const done = active.filter((s) => s.completed).length;
+    log.success(`Plan ${planId}: ${done} of ${active.length} sessions done`);
+  }
   return stored.inserted + stored.updated;
 }
 

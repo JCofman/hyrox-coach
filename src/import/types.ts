@@ -58,6 +58,30 @@ export interface HealthMetric {
   source: Source;
 }
 
+/** One session of a training plan as it stands in the viewer */
+export interface PlanSession {
+  id: string;
+  date: string; // YYYY-MM-DD, after moves
+  plannedDate?: string; // YYYY-MM-DD in the original plan; missing for added sessions
+  sport: string; // plan sport, see src/schema/training-plan.ts
+  type?: string;
+  name?: string;
+  durationMinutes?: number;
+  distanceMeters?: number;
+  completed: boolean;
+  added?: boolean;
+  deleted?: boolean;
+  /** Fields the athlete changed, with the plan's original value */
+  edits?: Record<string, { from?: unknown; to?: unknown }>;
+}
+
+/** Complete state of one plan; storing it replaces the previous state */
+export interface PlanProgress {
+  planId: string;
+  exportedAt?: string;
+  sessions: PlanSession[];
+}
+
 export interface ParseResult {
   activities: NormalizedActivity[];
   metrics: HealthMetric[];
@@ -67,6 +91,7 @@ export interface ParseResult {
    * id starts with `idPrefix`. Used by files that hold a complete list, like the viewer log.
    */
   replace?: { source: Source; idPrefix: string }[];
+  plans?: PlanProgress[];
 }
 
 export function emptyResult(): ParseResult {
@@ -79,6 +104,7 @@ export function mergeResults(into: ParseResult, from: ParseResult): void {
   for (const m of from.metrics) into.metrics.push(m);
   for (const w of from.warnings) into.warnings.push(w);
   if (from.replace) into.replace = [...(into.replace ?? []), ...from.replace];
+  if (from.plans) into.plans = [...(into.plans ?? []), ...from.plans];
 }
 
 export function num(value: unknown): number | undefined {
