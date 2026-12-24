@@ -112,8 +112,8 @@ start of each session:
 
 Both can be on at once. A session that arrives through both is stored once.
 
-Sessions you add in the plan viewer yourself (with your notes) live in that browser only. To
-let the coach see them, open Settings → Data → **Send to Coach**. It downloads a small log
+What you do in the plan viewer lives in that browser only: sessions you tick off, move, edit or
+delete, and sessions you add yourself (with your notes). To let the coach see it, open Settings → Data → **Send to Coach**. It downloads a small log
 file to `~/Downloads`, and the next `sync` reads the newest one.
 
 ### Strava

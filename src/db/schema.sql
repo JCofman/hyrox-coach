@@ -34,6 +34,25 @@ CREATE TABLE IF NOT EXISTS health_metrics (
   PRIMARY KEY (date, metric, source)
 );
 
+-- Training plan as it stands in the viewer ("Send to Coach"): done, moved, edited, deleted
+CREATE TABLE IF NOT EXISTS plan_sessions (
+  plan_id TEXT NOT NULL,
+  workout_id TEXT NOT NULL,
+  date TEXT NOT NULL,               -- YYYY-MM-DD, where the session sits now
+  planned_date TEXT,                -- YYYY-MM-DD in the original plan; NULL if the athlete added it
+  sport TEXT NOT NULL,              -- plan sport: run, hyrox, stations, erg, strength, bike, race
+  type TEXT,
+  name TEXT,
+  duration_minutes REAL,
+  distance_meters REAL,
+  completed INTEGER NOT NULL DEFAULT 0,
+  added INTEGER NOT NULL DEFAULT 0,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  edits TEXT,                       -- JSON {"field": {"from": ..., "to": ...}}
+  exported_at TEXT,                 -- ISO 8601, when the athlete sent this state
+  PRIMARY KEY (plan_id, workout_id)
+);
+
 -- Athlete profile
 CREATE TABLE IF NOT EXISTS athlete (
   id INTEGER PRIMARY KEY,
