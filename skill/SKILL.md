@@ -151,6 +151,12 @@ npx hyrox-coach query "SELECT ..." --json
   session of a similar sport exists on the same day, it is usually the same session: take the
   numbers from the tracker and the content and notes from the manual entry.
 - **health_metrics**: `date`, `metric` (resting_hr, hrv_sdnn, vo2max, weight_kg), `value`, `source`
+- **plan_sessions**: the athlete's plan as it stands in the viewer, from the last "Send to Coach":
+  `plan_id`, `workout_id`, `date` (now), `planned_date` (original, NULL if added), `sport`,
+  `type`, `name`, `duration_minutes`, `distance_meters`, `completed`, `added`, `deleted`, `edits`
+  (JSON, changed fields with `from` and `to`), `exported_at`. This is adherence, not training
+  load: never add it to volume from `activities`. When reviewing or adjusting a plan, run the
+  "Plan progress" queries in `reference/queries.md` first.
 - **weekly_volume**, **recent_activities**: convenience views
 - **goals**: `event_name`, `event_date`, `event_type`, `notes`
 

@@ -93,7 +93,10 @@
 
   // Change handlers
   function handleWorkoutMove(workoutId: string, originalDate: string, newDate: string) {
-    if (originalDate === newDate) {
+    if (changes.added[workoutId]) {
+      // Added workouts have no original date to go back to: they simply change day
+      changes.added[workoutId] = { ...changes.added[workoutId], date: newDate };
+    } else if (originalDate === newDate) {
       // Moving back to original - remove the move
       delete changes.moved[workoutId];
     } else {

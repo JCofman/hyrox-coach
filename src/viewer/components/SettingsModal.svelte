@@ -84,13 +84,15 @@
   let coachStatus = $state<string | null>(null);
 
   function sendToCoach() {
-    const log = buildCoachLog(planData.meta.id, loadChanges().added, loadCompleted());
+    const log = buildCoachLog(
+      { id: planData.meta.id, weeks: planData.weeks },
+      loadChanges(),
+      loadCompleted()
+    );
     downloadJson(log, coachLogFileName(planData.meta.id));
-    const n = log.workouts.length;
-    coachStatus =
-      n === 0
-        ? "No added sessions up to today yet. The file is empty."
-        : `${n} session${n === 1 ? "" : "s"} saved. Run "npx hyrox-coach sync" or ask the coach.`;
+    const active = log.sessions.filter((s) => !s.deleted);
+    const done = active.filter((s) => s.completed).length;
+    coachStatus = `Saved: ${done} of ${active.length} sessions done, ${log.workouts.length} added by you up to today. Run "npx hyrox-coach sync" or ask the coach.`;
     setTimeout(() => (coachStatus = null), 8000);
   }
 
@@ -549,8 +551,10 @@
             <div class="data-action-info">
               <span class="data-action-title">Send to Coach</span>
               <span class="data-action-desc"
-                >Download the sessions you added up to today, with your notes. Leave the file in
-                Downloads: <code>hyrox-coach sync</code> picks up the newest one.</span
+                >Download your plan progress (done, moved, edited and deleted sessions) and the
+                sessions you added, with your notes. Leave the file in Downloads: <code
+                  >hyrox-coach sync</code
+                > picks up the newest one.</span
               >
             </div>
             <button class="data-btn export" onclick={sendToCoach}>

@@ -7,7 +7,7 @@ npx hyrox-coach query "YOUR_QUERY" --json
 `activities.sport` is normalized across all sources:
 `run`, `strength`, `hiit`, `row`, `skierg`, `hyrox`, `bike`, `swim`, `walk`, `hike`, `other`.
 `activities.source` is `apple_health`, `garmin`, `google_fit`, `fitbit`, `health_connect`,
-`strava` or `file`. Durations are seconds, distances meters. Use day-based date modifiers
+`strava`, `file` or `manual`. Durations are seconds, distances meters. Use day-based date modifiers
 (`'-56 days'`); SQLite has no `weeks` modifier.
 
 Start with `npx hyrox-coach status --json` for an overview.
@@ -159,4 +159,30 @@ GROUP BY weekday, sport ORDER BY weekday, sessions DESC;
 SELECT source, COUNT(*) AS activities, date(MIN(start_date)) AS first, date(MAX(start_date)) AS last,
   SUM(average_heartrate IS NOT NULL) AS with_hr
 FROM activities GROUP BY source;
+```
+
+## Plan progress
+
+`plan_sessions` holds the plan as the athlete last sent it from the viewer. Check `exported_at`
+first: anything after that day is unknown, not missed. An unticked session may still have been
+done, so compare with `activities` on the same day and ask before calling it missed.
+
+```sql
+-- Plans, and how current each one is
+SELECT plan_id, MAX(exported_at) AS sent, SUM(completed) AS done, COUNT(*) AS sessions
+FROM plan_sessions WHERE deleted = 0 GROUP BY plan_id ORDER BY sent DESC;
+
+-- Adherence by week, up to the day the plan was sent
+SELECT plan_id, strftime('%Y-W%W', date) AS week, COUNT(*) AS sessions, SUM(completed) AS done,
+  ROUND(SUM(duration_minutes) / 60.0, 1) AS planned_hours,
+  ROUND(SUM(CASE WHEN completed THEN duration_minutes ELSE 0 END) / 60.0, 1) AS done_hours
+FROM plan_sessions WHERE deleted = 0 AND date <= date(exported_at)
+GROUP BY plan_id, week ORDER BY week DESC;
+
+-- What the athlete changed, and past sessions not ticked off
+SELECT plan_id, date, planned_date, sport, name, completed, added, deleted, edits
+FROM plan_sessions
+WHERE added OR deleted OR edits IS NOT NULL OR date <> planned_date
+  OR (completed = 0 AND date < date(exported_at))
+ORDER BY date;
 ```

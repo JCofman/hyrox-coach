@@ -98,11 +98,13 @@ import workouts from a full Health export (`export.zip`) every few weeks.
 to athletes who already pay for Strava). The Strava iPhone app can import Apple Watch workouts
 automatically; activities set to "Only You" are still synced. No recovery metrics.
 
-**Plan viewer** (sessions the athlete adds to the calendar, with notes): Settings → Data →
+**Plan viewer** (sessions done, moved, edited or deleted, and sessions the athlete adds, with
+notes): Settings → Data →
 Training Log → **Send**. It downloads `hyrox-coach-log-<plan>.json`; `sync` reads the newest one
 from `~/Downloads` or the inbox folders. Each file replaces the previous one for that plan, so
-sessions deleted in the viewer disappear from the database too. Only sessions up to today are
-sent.
+sessions deleted in the viewer disappear from the database too. Added sessions up to today go to
+`activities`; the state of the whole plan goes to `plan_sessions` (see "Plan progress" in
+queries.md).
 
 ## Strava
 

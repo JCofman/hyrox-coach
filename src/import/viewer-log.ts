@@ -1,7 +1,8 @@
 /**
  * Training log written by the plan viewer ("Send to Coach"): the sessions the athlete added to
- * the calendar themselves, with their own notes. Each file holds the full current list for one
- * plan, so importing it replaces whatever an older file for that plan stored.
+ * the calendar themselves, with their own notes, and the state of every session in the plan (done,
+ * moved, edited, deleted). Each file holds the full current state of one plan, so importing it
+ * replaces whatever an older file for that plan stored.
  */
 import { readFileSync, statSync } from "fs";
 import {
@@ -9,6 +10,7 @@ import {
   type NormalizedActivity,
   type NormalizedSport,
   type ParseResult,
+  type PlanSession,
 } from "./types.js";
 
 export const VIEWER_LOG_FORMAT = "hyrox-coach viewer log v1";
@@ -36,6 +38,8 @@ export interface ViewerLog {
   planId: string;
   exportedAt: string; // ISO 8601
   workouts: ViewerLogWorkout[];
+  /** State of the whole plan. Missing in files from older viewers. */
+  sessions?: PlanSession[];
 }
 
 export function isViewerLog(head: string): boolean {
@@ -66,6 +70,27 @@ function toSport(w: ViewerLogWorkout): NormalizedSport {
 const positive = (n: unknown): number | undefined =>
   typeof n === "number" && Number.isFinite(n) && n > 0 ? n : undefined;
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const nonEmpty = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+
+function toPlanSession(s: Partial<PlanSession> | null): PlanSession | undefined {
+  if (!nonEmpty(s?.id) || !DAY.test(s?.date ?? "") || !nonEmpty(s?.sport)) return undefined;
+  return {
+    id: s!.id!,
+    date: s!.date!,
+    plannedDate: DAY.test(s!.plannedDate ?? "") ? s!.plannedDate : undefined,
+    sport: s!.sport!,
+    type: nonEmpty(s!.type),
+    name: nonEmpty(s!.name),
+    durationMinutes: positive(s!.durationMinutes),
+    distanceMeters: positive(s!.distanceMeters),
+    completed: s!.completed === true,
+    added: s!.added === true,
+    deleted: s!.deleted === true,
+    edits: s!.edits && typeof s!.edits === "object" ? s!.edits : undefined,
+  };
+}
+
 export function parseViewerLog(text: string): ParseResult {
   const result = emptyResult();
   const log = JSON.parse(text) as Partial<ViewerLog>;
@@ -78,8 +103,16 @@ export function parseViewerLog(text: string): ParseResult {
   // athlete deleted in the viewer disappears here too
   result.replace = [{ source: "manual", idPrefix: `${log.planId}/` }];
 
+  // Older viewers do not send the plan; keep what is stored then
+  if (Array.isArray(log.sessions)) {
+    const sessions = log.sessions.map(toPlanSession).filter((s) => s !== undefined);
+    const skipped = log.sessions.length - sessions.length;
+    if (skipped) result.warnings.push(`Skipped ${skipped} unreadable plan session(s)`);
+    result.plans = [{ planId: log.planId, exportedAt: log.exportedAt, sessions }];
+  }
+
   for (const w of log.workouts ?? []) {
-    if (!w?.id || !/^\d{4}-\d{2}-\d{2}$/.test(w.date ?? "")) {
+    if (!w?.id || !DAY.test(w.date ?? "")) {
       result.warnings.push(`Skipped viewer entry without id or date: ${JSON.stringify(w)}`);
       continue;
     }

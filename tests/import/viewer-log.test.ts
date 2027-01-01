@@ -13,7 +13,8 @@ import {
   COACH_LOG_FORMAT,
   coachLogFileName,
 } from "../../src/viewer/lib/coach-log.js";
-import type { Workout } from "../../src/schema/training-plan.js";
+import type { TrainingPlan, Workout } from "../../src/schema/training-plan.js";
+import type { PlanChanges } from "../../src/viewer/stores/changes.js";
 
 const workout = (over: Partial<Workout>): Workout => ({
   id: "x",
@@ -33,6 +34,14 @@ const added = {
   },
   "user-3": { date: "2026-12-10", workout: workout({ sport: "run", name: "future" }) },
 };
+const changes = (over: Partial<PlanChanges> = {}): PlanChanges => ({
+  moved: {},
+  edited: {},
+  deleted: [],
+  added: {},
+  ...over,
+});
+const plan = (id: string, weeks: unknown[] = []) => ({ id, weeks: weeks as TrainingPlan["weeks"] });
 const now = new Date("2026-12-04T10:00:00");
 
 describe("viewer coach log", () => {
@@ -41,14 +50,14 @@ describe("viewer coach log", () => {
   });
 
   it("exports added sessions up to today only, oldest first", () => {
-    const log = buildCoachLog("plan-a", added, { "user-1": true }, now);
+    const log = buildCoachLog(plan("plan-a"), changes({ added }), { "user-1": true }, now);
     expect(log.workouts.map((w) => w.id)).toEqual(["user-1", "user-2"]);
     expect(log.workouts[0].completed).toBe(true);
     expect(log.workouts[1].completed).toBe(false);
   });
 
   it("round-trips into manual activities", () => {
-    const text = JSON.stringify(buildCoachLog("plan-a", added, {}, now));
+    const text = JSON.stringify(buildCoachLog(plan("plan-a"), changes({ added }), {}, now));
     expect(isViewerLog(text.slice(0, 400))).toBe(true);
 
     const parsed = parseViewerLog(text);
@@ -70,9 +79,65 @@ describe("viewer coach log", () => {
   });
 
   it("an empty log still replaces what the plan stored before", () => {
-    const parsed = parseViewerLog(JSON.stringify(buildCoachLog("plan-a", {}, {}, now)));
+    const parsed = parseViewerLog(
+      JSON.stringify(buildCoachLog(plan("plan-a"), changes(), {}, now))
+    );
     expect(parsed.activities).toHaveLength(0);
     expect(parsed.replace).toHaveLength(1);
+  });
+
+  it("sends the state of every plan session", () => {
+    const weeks = [
+      {
+        days: [
+          {
+            date: "2026-12-01",
+            workouts: [
+              workout({ id: "done", name: "Easy", durationMinutes: 40 }),
+              workout({ id: "rest", sport: "rest" }),
+            ],
+          },
+          { date: "2026-12-02", workouts: [workout({ id: "moved", durationMinutes: 60 })] },
+          { date: "2026-12-03", workouts: [workout({ id: "gone" })] },
+        ],
+      },
+    ];
+    const log = buildCoachLog(
+      plan("plan-a", weeks),
+      changes({
+        added,
+        moved: { moved: "2026-12-05" },
+        edited: { moved: { name: "AMRAP", durationMinutes: 30, humanReadable: "" } },
+        deleted: ["gone"],
+      }),
+      { done: true },
+      now
+    );
+    const [progress] = parseViewerLog(JSON.stringify(log)).plans!;
+    const byId = Object.fromEntries(progress.sessions.map((s) => [s.id, s]));
+
+    expect(progress.planId).toBe("plan-a");
+    // Rest days stay out, future added sessions are in
+    expect(Object.keys(byId).sort()).toEqual(
+      ["done", "gone", "moved", "user-1", "user-2", "user-3"].sort()
+    );
+    expect(byId.done).toMatchObject({ completed: true, date: "2026-12-01", deleted: false });
+    expect(byId.done.edits).toBeUndefined();
+    expect(byId.moved).toMatchObject({
+      completed: false,
+      date: "2026-12-05",
+      plannedDate: "2026-12-02",
+      durationMinutes: 30,
+      // Only what differs from the plan, although the form saves every field
+      edits: { durationMinutes: { from: 60, to: 30 } },
+    });
+    expect(byId.gone.deleted).toBe(true);
+    expect(byId["user-1"]).toMatchObject({ added: true, plannedDate: undefined });
+  });
+
+  it("leaves stored plan progress alone when an older viewer wrote the file", () => {
+    const { sessions: _sessions, ...old } = buildCoachLog(plan("plan-a"), changes(), {}, now);
+    expect(parseViewerLog(JSON.stringify(old)).plans).toBeUndefined();
   });
 
   it("rejects other JSON", () => {
